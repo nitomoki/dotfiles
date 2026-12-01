@@ -42,6 +42,7 @@
       "tailscale-app"
       "discord"
       "parallels"
+      "soundsource"
     ];
   };
 }
