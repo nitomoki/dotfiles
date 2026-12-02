@@ -51,7 +51,7 @@ else
 NIX_BUILD_TARGET := .\#homeConfigurations.$(MACHINE).activationPackage
 endif
 
-.PHONY: help switch nix-build nix-check nix-update setup markdown-reader packages-diff setup-wezterm-windows
+.PHONY: help switch nix-build nix-check nix-update setup markdown-reader packages-diff setup-wezterm-windows alt-ime-windows
 
 help: ## ヘルプを表示
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -110,3 +110,6 @@ setup-wezterm-windows: ## Windows 用の wezterm 設定をコピー（WSL2 か�
 	@mkdir -pv $(WEZTERM_DIR)
 	@cp -v $(DOTFILES_DIR)/.config/wezterm/wezterm.lua $(WEZTERM_DIR)/wezterm.lua
 	@cp -v $(DOTFILES_DIR)/.config/wezterm/wezterm_windows.lua $(WEZTERM_DIR)/wezterm_env.lua
+
+alt-ime-windows: ## 左右 Alt の単独押しで IME をオフ／オンする exe をビルドし Windows 側に置く（WSL2 から実行）
+	@bash etc/alt-ime-windows.sh
