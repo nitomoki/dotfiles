@@ -1,5 +1,6 @@
 // 左 Alt を単独で押すと IME オフ、右 Alt を単独で押すと IME オン（Mac の英数／かなキー相当）。
 // Alt を他のキーやクリックと組み合わせたときは、普段どおりの Alt として振る舞う。
+// ただし Windows 標準の IME トグル Alt+` は無効にする。
 //
 // Windows 標準の .NET Framework 4 の csc.exe（C# 5 まで）でビルドする前提なので、
 // 文字列補間や out var など C# 6 以降の構文は使わない。
@@ -30,6 +31,10 @@ static class AltIme
     const uint VK_RWIN = 0x5C;
     const uint VK_LMENU = 0xA4;
     const uint VK_RMENU = 0xA5;
+    // Windows 標準の IME トグル Alt+` は、日本語環境の US 配列レイアウトがフックより前の
+    // 段階で VK_KANJI に変換している（フックに ` の VK_OEM_3 は届かない）。
+    // Alt を押していないときの VK_KANJI は止めない。
+    const uint VK_KANJI = 0x19;
     // IME の状態を「切り替える」のではなく「決める」キー。何度送っても同じ状態になる。
     // Microsoft IME が WezTerm 上でこれに従うことは確認済み。
     const byte VK_IME_ON = 0x16;
@@ -90,6 +95,8 @@ static class AltIme
     static bool[] held = new bool[256];
     // 単独押しの候補になっている Alt（VK_LMENU / VK_RMENU）。候補が無ければ 0。
     static uint pending;
+    // 握りつぶした Alt+` の VK_KANJI を離すイベントも、アプリに届かないように握りつぶす。
+    static bool blockedKanji;
 
     static bool IsDown(uint vk)
     {
@@ -112,6 +119,16 @@ static class AltIme
         {
             bool fresh = !held[k.vkCode];
             held[k.vkCode] = true;
+            if (k.vkCode == VK_KANJI && (held[VK_LMENU] || held[VK_RMENU]))
+            {
+                pending = 0;
+                // Alt と ` だけを押した形でアプリに届くと、VK_KANJI を握りつぶしたぶん
+                // Alt の単独押しに見えてメニューが開く。マスク用キーを挟んで防ぐ。
+                keybd_event(VK_MASK, 0, 0, Marker);
+                keybd_event(VK_MASK, 0, KEYEVENTF_KEYUP, Marker);
+                blockedKanji = true;
+                return (IntPtr)1;
+            }
             if (!isAlt)
             {
                 pending = 0;
@@ -129,6 +146,11 @@ static class AltIme
         else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
         {
             held[k.vkCode] = false;
+            if (k.vkCode == VK_KANJI && blockedKanji)
+            {
+                blockedKanji = false;
+                return (IntPtr)1;
+            }
             if (isAlt && pending == k.vkCode)
             {
                 pending = 0;
