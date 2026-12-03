@@ -111,5 +111,5 @@ setup-wezterm-windows: ## Windows 用の wezterm 設定をコピー（WSL2 か�
 	@cp -v $(DOTFILES_DIR)/.config/wezterm/wezterm.lua $(WEZTERM_DIR)/wezterm.lua
 	@cp -v $(DOTFILES_DIR)/.config/wezterm/wezterm_windows.lua $(WEZTERM_DIR)/wezterm_env.lua
 
-alt-ime-windows: ## 左右 Alt の単独押しで IME をオフ／オンする exe をビルドし Windows 側に置く（WSL2 から実行）
+alt-ime-windows: ## 左右 Alt の単独押し・無変換／変換で IME をオフ／オンする exe をビルドし Windows 側に置く（WSL2 から実行）
 	@bash etc/alt-ime-windows.sh
