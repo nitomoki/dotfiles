@@ -1,5 +1,6 @@
 // 左 Alt を単独で押すと IME オフ、右 Alt を単独で押すと IME オン（Mac の英数／かなキー相当）。
 // Alt を他のキーやクリックと組み合わせたときは、普段どおりの Alt として振る舞う。
+// JIS キーボードの無変換は IME オフ、変換は IME オンにする（こちらは押した時点で切り替える）。
 // ただし Windows 標準の IME トグル Alt+` は無効にする。
 //
 // Windows 標準の .NET Framework 4 の csc.exe（C# 5 まで）でビルドする前提なので、
@@ -35,6 +36,12 @@ static class AltIme
     // 段階で VK_KANJI に変換している（フックに ` の VK_OEM_3 は届かない）。
     // Alt を押していないときの VK_KANJI は止めない。
     const uint VK_KANJI = 0x19;
+    // 無変換・変換。キーボードレイアウトを US にしていると仮想キーが割り当てられない
+    // ことがあるので、JIS キーボードのスキャンコードでも見分ける。
+    const uint VK_CONVERT = 0x1C;
+    const uint VK_NONCONVERT = 0x1D;
+    const uint SC_CONVERT = 0x79;
+    const uint SC_NONCONVERT = 0x7B;
     // IME の状態を「切り替える」のではなく「決める」キー。何度送っても同じ状態になる。
     // Microsoft IME が WezTerm 上でこれに従うことは確認済み。
     const byte VK_IME_ON = 0x16;
@@ -98,6 +105,17 @@ static class AltIme
     // 握りつぶした Alt+` の VK_KANJI を離すイベントも、アプリに届かないように握りつぶす。
     static bool blockedKanji;
 
+    // 無変換・変換なら送る IME キーを、それ以外なら 0 を返す。
+    static byte ImeKeyFor(KBDLLHOOKSTRUCT k)
+    {
+        bool extended = (k.flags & LLKHF_EXTENDED) != 0;
+        if (k.vkCode == VK_NONCONVERT || (!extended && k.scanCode == SC_NONCONVERT))
+            return VK_IME_OFF;
+        if (k.vkCode == VK_CONVERT || (!extended && k.scanCode == SC_CONVERT))
+            return VK_IME_ON;
+        return 0;
+    }
+
     static bool IsDown(uint vk)
     {
         return (GetAsyncKeyState((int)vk) & 0x8000) != 0;
@@ -114,6 +132,7 @@ static class AltIme
 
         int msg = (int)wParam;
         bool isAlt = k.vkCode == VK_LMENU || k.vkCode == VK_RMENU;
+        byte imeKey = ImeKeyFor(k);
 
         if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
         {
@@ -127,6 +146,18 @@ static class AltIme
                 keybd_event(VK_MASK, 0, 0, Marker);
                 keybd_event(VK_MASK, 0, KEYEVENTF_KEYUP, Marker);
                 blockedKanji = true;
+                return (IntPtr)1;
+            }
+            if (imeKey != 0)
+            {
+                pending = 0;
+                // 本来の無変換・変換（カタカナ変換や再変換）はアプリに届けない。
+                // キーリピートでは送り直さない。
+                if (fresh)
+                {
+                    keybd_event(imeKey, 0, 0, Marker);
+                    keybd_event(imeKey, 0, KEYEVENTF_KEYUP, Marker);
+                }
                 return (IntPtr)1;
             }
             if (!isAlt)
@@ -151,6 +182,8 @@ static class AltIme
                 blockedKanji = false;
                 return (IntPtr)1;
             }
+            if (imeKey != 0)
+                return (IntPtr)1;
             if (isAlt && pending == k.vkCode)
             {
                 pending = 0;
