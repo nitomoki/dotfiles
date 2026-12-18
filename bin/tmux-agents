@@ -223,7 +223,7 @@ peer_warn() {
 }
 
 # レジストリ (~/.claude/sessions/<pid>.json) を TSV に潰す。
-#   pid \t name \t cwd \t theme \t pane \t kind \t status \t updatedAt \t startedAt
+#   pid \t name \t cwd \t theme \t pane \t kind \t status \t updatedAt \t startedAt \t entrypoint
 # updatedAt の降順。tmux フィールドは "<theme>:@<window>.%<pane>" 形式で、
 # tmux はセッション名の '.' ':' を '_' にするため最初の ':' で割れば足りる。
 #
@@ -267,6 +267,7 @@ for fn in names:
         s.get("status") or "",
         str(s.get("updatedAt") or 0),
         str(s.get("startedAt") or 0),
+        s.get("entrypoint") or "",
     ])
 
 rows.sort(key=lambda r: int(r[7] or 0), reverse=True)
@@ -598,11 +599,20 @@ cmd_restart_all() {
     [ -n "${TMUX:-}" ] || { note "tmux の中で実行してください"; return 1; }
 
     local self="${TMUX_PANE:-}" self_pid="" pending="" next line
-    local pid name cwd theme pane kind status rest label reason
+    local pid name cwd theme pane kind status updated started entry label reason
     local ok=0 ng=0 deadline
-    while IFS=$'\t' read -r pid name cwd theme pane kind status rest; do
+    while IFS=$'\t' read -r pid name cwd theme pane kind status updated started entry; do
         [ "$kind" = interactive ] && [ -n "$pane" ] || continue
         pane_owns_pid "$pane" "$pid" || continue
+        # claude rc（Remote Control）が起こしたセッションは kind が interactive の
+        # まま entrypoint だけが sdk-cli になる。ペインに映っているのは rc の
+        # 待受画面で入力欄が無く、打ち込みようがないので待たずに外す。
+        if [ "$entry" = sdk-cli ]; then
+            label=$(tmux display-message -p -t "$pane" '#{session_name}:#{window_index}.#{pane_index}' 2> /dev/null)
+            ng=$((ng + 1))
+            printf '%-16s %-22s %s\n' "$label" "${name:--}" 'スキップ: claude rc のセッション'
+            continue
+        fi
         if [ "$pane" = "$self" ]; then
             self_pid=$pid
         else
