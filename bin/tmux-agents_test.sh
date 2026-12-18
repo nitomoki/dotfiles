@@ -137,8 +137,14 @@ start_server
 # tmux-sessionizer に届かない状況（PATH からも $HOME からも見えない）を作る。
 # 起動中セッションの cwd フォールバックも sessionizer 側の機能なので、
 # ここまでしないと「ディレクトリ不明」の枝には入らない。
+# tmux は今サーバを立てたものと同じ実体を渡す。/usr/bin の tmux は版が違う
+# ことがあり（Nix の 3.8 と apt の 3.4 など）、別の版のクライアントはサーバに
+# 繋がらない。tmux のあるディレクトリを丸ごと PATH に足すと、同じ場所に
+# tmux-sessionizer があったときに見えてしまうので、tmux だけをリンクで置く。
+mkdir -p "$TMPDIR_T/tmux-only"
+ln -sf "$(command -v tmux)" "$TMPDIR_T/tmux-only/tmux"
 env TMUX="$(tmux -L "$SOCK" display -p '#{socket_path}'),0,0" \
-    PATH="$STUB:/usr/bin:/bin" HOME=/nonexistent "$TA" open themed > /dev/null 2>&1
+    PATH="$STUB:$TMPDIR_T/tmux-only:/usr/bin:/bin" HOME=/nonexistent "$TA" open themed > /dev/null 2>&1
 sleep 1
 check "--cwd を付けない" "claude agents" \
     "$(tmux -L "$SOCK" list-panes -t '=themed:agents' -F '#{pane_start_command}' | head -1 | sed 's/^"//;s/"$//')"
@@ -384,7 +390,8 @@ export CC_RESTART_SELF_WAIT=15
 
 # 入力欄だけを真似た TUI。自分をレジストリに載せ、/restart + Enter で startedAt を
 # 進める。mode: normal / draft（下書きあり）/ dialog（入力欄なし）/
-# nomenu（候補の先頭が別物）/ refuse（Enter しても再起動しない）
+# nomenu（候補の先頭が別物）/ refuse（Enter しても再起動しない）/
+# rc（claude rc が起こしたセッション。入力欄は空に見える）
 cat > "$TMPDIR_T/fake-tui.py" <<'EOF'
 import json, os, sys, tty
 
@@ -398,6 +405,8 @@ def save():
     rec = {"pid": os.getpid(), "cwd": "/tmp", "kind": "interactive", "name": name,
            "tmux": "themed:@0." + os.environ["TMUX_PANE"], "status": status,
            "updatedAt": 1, "startedAt": started}
+    if mode == "rc":
+        rec["entrypoint"] = "sdk-cli"
     with open(path + ".tmp", "w") as fh:
         json.dump(rec, fh)
     os.rename(path + ".tmp", path)
@@ -471,6 +480,7 @@ p_copy=$(fake_tui ra-copy normal idle)
 tmux -L "$SOCK" copy-mode -t "$p_copy"
 p_nomenu=$(fake_tui ra-nomenu nomenu idle)
 fake_tui ra-refuse refuse idle > /dev/null
+p_rc=$(fake_tui ra-rc rc idle)
 # 別の tmux サーバの claude: 同じペイン ID を名乗るが、プロセスはこのペインに居ない
 p=$(live_pid); reg_json "$p" ra-foreign /tmp "x:@0.$p_draft" interactive idle 1
 self=$(fake_tui ra-self normal idle)
@@ -488,6 +498,8 @@ check "候補の先頭が別物なら中止" "失敗: /restart が使えない�
 check "中止したら Enter を送らない" "1" "$(screen_of "$p_nomenu" | rg -c 'sent=0')"
 check "中止したら打った字を消す" "1" "$(screen_of "$p_nomenu" | rg -c 'Try something')"
 check "startedAt が進まなければ失敗" "失敗: 再起動を確認できない" "$(result_of ra-refuse | sed 's/（.*//')"
+check "claude rc のセッションはスキップ" "スキップ: claude rc のセッション" "$(result_of ra-rc)"
+check "claude rc のペインには打ち込まない" "1" "$(screen_of "$p_rc" | rg -c 'Try something')"
 check "別サーバの claude は対象外" "" "$(result_of ra-foreign)"
 check "自分は一覧に出ない" "" "$(result_of ra-self)"
 sleep 6
