@@ -270,19 +270,39 @@ in
     # dotfiles が汚れる。claudeLocalKeys はローカル側の値を残す。
     # claude/ に置くのは、.claude/ 直下だと dotfiles で作業したときにプロジェクト設定
     # として二重に読まれ、hook が 2 回動くため。
+    #
+    # moshi の hook は、共有設定では「moshi-hook があれば exec する」guarded 形式で持ち、
+    # moshi-hook が入っているマシンでだけ `'<HOME>/.local/bin/moshi-hook' claude-hook` に
+    # 書き換える。moshi-hook doctor は install が書く絶対パス形式と完全一致で照合し、
+    # guarded 形式だと hook が最新でも「hooks out of date」と判定するため。絶対パスを
+    # 共有設定に直書きしないのは、ホームの場所がマシンで違い（Mac は /Users）、
+    # moshi の無いマシンでは hook が毎回 exit 127 になるため。
+    # CLAUDE_CODE_PLUGIN_DIRS も doctor が見ている。指す先の ~/.claude/moshi-plugin は
+    # moshi-hook install（doctor --yes）が作るもので dotfiles には持たないので、
+    # そのディレクトリがあるときだけ足す。
     claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       settings="$HOME/.claude/settings.json"
       shared="${dotfilesDir}/claude/settings.dotfiles.json"
       run mkdir -p "$HOME/.claude"
       if [ -L "$settings" ]; then run rm -f "$settings"; fi
-      if [ ! -f "$settings" ]; then
-        run cp "$shared" "$settings"
-      else
-        if [ -z "''${DRY_RUN:-}" ]; then
-          ${lib.getExe pkgs.jq} -s '.[1] + (.[0] | {${claudeLocalKeys}} | with_entries(select(.value != null)))' \
-            "$settings" "$shared" > "$settings.tmp" \
-            && mv "$settings.tmp" "$settings"
+      if [ ! -f "$settings" ]; then run cp "$shared" "$settings"; fi
+      if [ -z "''${DRY_RUN:-}" ]; then
+        moshiCmd=""
+        if [ -x "$HOME/.local/bin/moshi-hook" ]; then
+          moshiCmd="'$HOME/.local/bin/moshi-hook' claude-hook"
         fi
+        moshiPlugin=""
+        if [ -d "$HOME/.claude/moshi-plugin" ]; then moshiPlugin="$HOME/.claude/moshi-plugin"; fi
+        ${lib.getExe pkgs.jq} -s --arg moshiCmd "$moshiCmd" --arg moshiPlugin "$moshiPlugin" '
+          .[1] + (.[0] | {${claudeLocalKeys}} | with_entries(select(.value != null)))
+          | if $moshiCmd == "" then . else
+              (.hooks[][].hooks[]
+               | select(.command | contains("moshi-hook") and startswith("if ["))
+               | .command) |= $moshiCmd
+            end
+          | if $moshiPlugin == "" then . else .env.CLAUDE_CODE_PLUGIN_DIRS = $moshiPlugin end
+        ' "$settings" "$shared" > "$settings.tmp" \
+          && mv "$settings.tmp" "$settings"
       fi
     '';
 
