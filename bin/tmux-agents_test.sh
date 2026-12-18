@@ -137,8 +137,14 @@ start_server
 # tmux-sessionizer に届かない状況（PATH からも $HOME からも見えない）を作る。
 # 起動中セッションの cwd フォールバックも sessionizer 側の機能なので、
 # ここまでしないと「ディレクトリ不明」の枝には入らない。
+# tmux は今サーバを立てたものと同じ実体を渡す。/usr/bin の tmux は版が違う
+# ことがあり（Nix の 3.8 と apt の 3.4 など）、別の版のクライアントはサーバに
+# 繋がらない。tmux のあるディレクトリを丸ごと PATH に足すと、同じ場所に
+# tmux-sessionizer があったときに見えてしまうので、tmux だけをリンクで置く。
+mkdir -p "$TMPDIR_T/tmux-only"
+ln -sf "$(command -v tmux)" "$TMPDIR_T/tmux-only/tmux"
 env TMUX="$(tmux -L "$SOCK" display -p '#{socket_path}'),0,0" \
-    PATH="$STUB:/usr/bin:/bin" HOME=/nonexistent "$TA" open themed > /dev/null 2>&1
+    PATH="$STUB:$TMPDIR_T/tmux-only:/usr/bin:/bin" HOME=/nonexistent "$TA" open themed > /dev/null 2>&1
 sleep 1
 check "--cwd を付けない" "claude agents" \
     "$(tmux -L "$SOCK" list-panes -t '=themed:agents' -F '#{pane_start_command}' | head -1 | sed 's/^"//;s/"$//')"
