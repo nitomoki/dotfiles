@@ -17,6 +17,22 @@
 
   users.users.tomoki.home = "/Users/tomoki";
 
+  # 電源接続中は、蓋を閉じても LIDAWAKE_GRACE 秒はスリープせずに動き続ける（中身は lid-awake.sh）。
+  # スクリプトを ~/dotfiles のまま指さないのは、root で動くコードを一般ユーザーが書き換えられて
+  # しまうため。"${...}" で Nix store（root 所有・書き換え不可）にコピーしたものを動かす。
+  # 外すときは、この設定を消して switch する。停止時に disablesleep 0 へ戻す。
+  launchd.daemons.lid-awake.serviceConfig = {
+    ProgramArguments = [
+      "/bin/bash"
+      "${./lid-awake/lid-awake.sh}"
+    ];
+    EnvironmentVariables.LIDAWAKE_GRACE = "300";
+    RunAtLoad = true;
+    KeepAlive = true;
+    StandardOutPath = "/var/log/lid-awake.log";
+    StandardErrorPath = "/var/log/lid-awake.log";
+  };
+
   # 実際に入れるのは Homebrew（nix-darwin は Brewfile を生成して brew bundle を呼ぶだけ）。
   # Homebrew 本体は https://brew.sh のインストーラで入れておく。
   homebrew = {
