@@ -9,6 +9,7 @@ Linux (Ubuntu / WSL2) と macOS 向けの個人 dotfiles。[Nix](https://nixos.o
 ├── flake.nix, flake.lock   # マシンごとの設定 (mac は nix-darwin、nucbox / wsl2 は home-manager)
 ├── nix/home.nix     # 配布するファイルと Nix で入れるパッケージ
 ├── nix/darwin.nix   # macOS: nix-darwin の設定と Homebrew で入れるパッケージ
+├── nix/lid-awake/   # macOS: 電源接続中は蓋を閉じても 5 分スリープしない launchd デーモン
 ├── .zshenv, .zshrc, .zlogin, .gitignore, .latexmkrc, .nethackrc   # $HOME 直下に配置
 ├── .config/                                     # ~/.config 以下にリンク
 │   ├── nvim/        # Neovim 設定 (init.lua + lua/)
@@ -61,6 +62,7 @@ curl -fsSL https://claude.ai/install.sh | bash   # Claude Code（ネイティブ
 - `make switch` は `sudo darwin-rebuild switch --flake .#mac` を呼ぶ。home-manager の配布、`nix/darwin.nix` の `homebrew` に書いた formula / cask のインストール（中で `brew bundle` を呼ぶ）が 1 回で済む。
 - Homebrew 本体と Nix 本体は nix-darwin で管理しない（`nix.enable = false`）。`/etc/zshrc` と `/etc/bashrc` も触らせない（`programs.zsh.enable = false` など）。PATH は `~/.zshenv` で組んでいるため。
 - `homebrew.onActivation.cleanup` は `"zap"` で、一覧に無い formula / cask / tap を switch のたびにアンインストールする。cask はアプリのデータ（`~/Library` 以下）も消える。`brew install` で手入れしたものは、switch の前に `nix/darwin.nix` に足す。消える対象は `make packages-diff` で確かめられる。
+- `launchd.daemons.lid-awake` が `nix/lid-awake/lid-awake.sh` を root で常駐させる。電源接続中は蓋を閉じても `LIDAWAKE_GRACE` 秒（5 分）動き続け、その後スリープする。ログは `/var/log/lid-awake.log`。判定のテストは `bash nix/lid-awake/lid-awake_test.sh`。
 - home-manager 単体に戻すときは `nix run .#home-manager -- switch --flake .#mac` を実行する（`homeConfigurations.mac` は残してある）。nix-darwin 自体を外すには `sudo darwin-uninstaller` を実行する。
 
 ### home-manager での配布
