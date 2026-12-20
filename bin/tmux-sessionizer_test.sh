@@ -114,6 +114,29 @@ write_conf '# empty'
 ts add base
 check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir base)"
 
+echo "=== add-preview は ctrl-a の結果を表示し、ファイルは変えない ==="
+write_conf 'reg	/var' 'bare'
+before=$(cat "$TMUX_SESSIONS_FILE")
+check "起動中・未登録なら現在地で新規登録" "ctrl-a → 新規登録: base  $TMP_REAL" \
+    "$(ts add-preview base '' | head -1)"
+check "未起動・未登録ならディレクトリなし" "ctrl-a → 新規登録: nosuch（ディレクトリなし）" \
+    "$(ts add-preview nosuch '' | head -1)"
+check "入力が空なら選択行の名前を使う" "ctrl-a → 登録済み: reg  /var（変更しない）" \
+    "$(ts add-preview '' reg | head -1)"
+check "入力が選択行より優先される" "ctrl-a → 新規登録: base  $TMP_REAL" \
+    "$(ts add-preview base reg | head -1)"
+check "未起動・登録済みでディレクトリなし" "ctrl-a → 登録済み: bare（ディレクトリなし。起動していないので記録できない）" \
+    "$(ts add-preview bare '' | head -1)"
+check "名前が無ければその旨を出す" "ctrl-a → 登録する名前がない" "$(ts add-preview '' '' | head -1)"
+write_conf 'base'
+check "起動中・登録済みでディレクトリなしなら記録" "ctrl-a → base のディレクトリを記録: $TMP_REAL" \
+    "$(ts add-preview base '' | head -1)"
+ts add base
+check "プレビューどおりに記録される" "$TMP_REAL" "$(ts dir base)"
+write_conf 'reg	/var' 'bare'
+ts add-preview base '' > /dev/null
+check "プレビューはプリセットを書き換えない" "$before" "$(cat "$TMUX_SESSIONS_FILE")"
+
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
 # menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
 # 現在地でない方が ● で出ることを確かめる。
