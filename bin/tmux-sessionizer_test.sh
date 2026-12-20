@@ -11,7 +11,11 @@ set -uo pipefail
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 TS="$SELF_DIR/tmux-sessionizer"
 SOCK=sessionizer-test
-TMPDIR_T=$(mktemp -d)
+# tmux の pane_current_path はシンボリックリンクを解決した実体を返す。macOS では
+# /tmp → /private/tmp、mktemp -d の /var/folders → /private/var/folders なので、
+# ペインの cwd と比べる期待値は実体のパスにしておかないと Mac でだけ失敗する。
+TMPDIR_T=$(cd "$(mktemp -d)" && pwd -P)
+TMP_REAL=$(cd /tmp && pwd -P)
 export TMUX_SESSIONS_FILE="$TMPDIR_T/sessions"
 
 pass=0
@@ -69,7 +73,7 @@ check "未知の名前" "" "$(ts dir nosuch)"
 
 echo "=== プリセットに無くても起動中なら現在地を返す（フォールバック） ==="
 write_conf '# empty'
-check "起動中セッションの cwd" "/tmp" "$(ts dir base)"
+check "起動中セッションの cwd" "$TMP_REAL" "$(ts dir base)"
 
 echo "=== コメント・空行・前後の空白 ==="
 write_conf '  # 先頭空白コメント' '' '   pad	/tmp   ' 'bare'
@@ -108,7 +112,7 @@ work" "$(ts list)"
 echo "=== add でディレクトリを自動採取（起動中セッションの現在地） ==="
 write_conf '# empty'
 ts add base
-check "起動中セッションの cwd が記録される" "/tmp" "$(ts dir base)"
+check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir base)"
 
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
 # menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
@@ -196,7 +200,7 @@ tmux -L "$SOCK" kill-session -t any; sleep 1
 tmux -L "$SOCK" switch-client -c "$CL" -t game; sleep 2
 tmux -L "$SOCK" kill-session -t game; sleep 3
 check "フォールバック先が無ければ作る" "any" "$(fb_where)"
-check "作成時はプリセットの cwd を使う" "/tmp" \
+check "作成時はプリセットの cwd を使う" "$TMP_REAL" \
     "$(tmux -L "$SOCK" list-panes -s -t '=any' -F '#{pane_current_path}' 2> /dev/null | head -1)"
 
 fb_setup
