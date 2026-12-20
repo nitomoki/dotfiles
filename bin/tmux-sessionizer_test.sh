@@ -111,7 +111,7 @@ ts add base
 check "起動中セッションの cwd が記録される" "/tmp" "$(ts dir base)"
 
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
-# menu は「今いるセッション」を一覧から除くため、2 つ起動して
+# menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
 # 現在地でない方が ● で出ることを確かめる。
 write_conf 'alpha	/tmp' 'zz	/var' 'beta'
 tmux -L "$SOCK" kill-server 2> /dev/null; sleep 1
@@ -120,7 +120,10 @@ tmux -L "$SOCK" new-session -d -s zz -c /var
 sleep 0.5
 cur=$(in_test_tmux tmux display-message -p '#S' 2> /dev/null)
 if [ "$cur" = "alpha" ]; then other=zz; odir=/var; else other=alpha; odir=/tmp; fi
-check "現在地は一覧から除かれる" "" "$(ts menu | awk -F'\t' -v c="$cur" '$2 == c')"
+if [ "$cur" = "alpha" ]; then cdir=/tmp; else cdir=/var; fi
+check "現在地は ◆ で末尾に 1 行だけ出る" "◆	$cur	$cdir" "$(ts menu | tail -1)"
+check "現在地は ● としては出ない" "1" "$(ts menu | awk -F'\t' -v c="$cur" '$2 == c' | wc -l | tr -d ' ')"
+check "tmux の外では ◆ を出さない" "" "$(env -u TMUX TMUX_TMPDIR="$TMPDIR_T" "$TS" menu | rg '^◆')"
 check "起動中は ● + 名前 + ディレクトリ" "●	$other	$odir" "$(ts menu | rg '^●' | head -1)"
 check "未起動は ○ でディレクトリ空" "○	beta	" "$(ts menu | rg '^○' | head -1)"
 check "列数は 3" "3" "$(ts menu | head -1 | awk -F'\t' '{print NF}')"

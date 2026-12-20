@@ -34,6 +34,7 @@
 # 一覧の記号:
 #   ●  起動中のセッション
 #   ○  プリセットのみ（未起動）
+#   ◆  今いるセッション（一覧の末尾。ctrl-a で登録する用）
 #
 # プリセットの実体は $TMUX_SESSIONS_FILE（既定 ~/.config/tmux/sessions）。
 # dotfiles には含めないローカルファイルなので、マシンごとに違うテーマを持てる。
@@ -321,8 +322,11 @@ cmd_on_session_changed() {
     tmux switch-client -c "$client" -t "=$fb" 2> /dev/null
 }
 
-# 起動中セッション（●）→ 未起動のプリセット（○）の順に並べ、現在のセッションは除く
+# 起動中セッション（●）→ 未起動のプリセット（○）→ 現在のセッション（◆）の順に並べる。
 # 出力は「記号 TAB 名前 TAB ディレクトリ(表示用)」。
+# 現在のセッションを出すのは ctrl-a でプリセットに登録できるようにするため。
+# 末尾に置くのは、開いてすぐ Enter したときに「直前の別セッション」へ飛ぶ
+# 挙動を保つため（先頭だと自分自身への switch になり何も起きない）。
 cmd_menu() {
     # tmux の外から実行した場合は除外対象なし。$TMUX 未設定でも display-message は
     # 「最後に使われたクライアント」のセッションを返してしまい、attach したい
@@ -341,14 +345,16 @@ cmd_menu() {
         tmux list-sessions -F '#S' 2>/dev/null | awk '{ print "R\t" $0 }'
         presets | awk '{ print "P\t" $0 }'
     } | awk -F'\t' -v cur="$current" '
-        $2 == cur { next }
+        cur != "" && $2 == cur { next }
         !seen[$2]++ { print }
+        END { if (cur != "") print "C\t" cur }
     ' | while IFS=$'\t' read -r kind name; do
         local d
         d=$(preset_dir "$name")
         [ -n "$d" ] && d=$(shorten_path "$d")
         case "$kind" in
             R) printf '●\t%s\t%s\n' "$name" "$d" ;;
+            C) printf '◆\t%s\t%s\n' "$name" "$d" ;;
             *) printf '○\t%s\t%s\n' "$name" "$d" ;;
         esac
     done
