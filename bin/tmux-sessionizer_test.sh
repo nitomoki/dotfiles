@@ -11,7 +11,11 @@ set -uo pipefail
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 TS="$SELF_DIR/tmux-sessionizer"
 SOCK=sessionizer-test
-TMPDIR_T=$(mktemp -d)
+# tmux の pane_current_path はシンボリックリンクを解決した実体を返す。macOS では
+# /tmp → /private/tmp、mktemp -d の /var/folders → /private/var/folders なので、
+# ペインの cwd と比べる期待値は実体のパスにしておかないと Mac でだけ失敗する。
+TMPDIR_T=$(cd "$(mktemp -d)" && pwd -P)
+TMP_REAL=$(cd /tmp && pwd -P)
 export TMUX_SESSIONS_FILE="$TMPDIR_T/sessions"
 
 pass=0
@@ -69,7 +73,7 @@ check "未知の名前" "" "$(ts dir nosuch)"
 
 echo "=== プリセットに無くても起動中なら現在地を返す（フォールバック） ==="
 write_conf '# empty'
-check "起動中セッションの cwd" "/tmp" "$(ts dir base)"
+check "起動中セッションの cwd" "$TMP_REAL" "$(ts dir base)"
 
 echo "=== コメント・空行・前後の空白 ==="
 write_conf '  # 先頭空白コメント' '' '   pad	/tmp   ' 'bare'
@@ -108,10 +112,22 @@ work" "$(ts list)"
 echo "=== add でディレクトリを自動採取（起動中セッションの現在地） ==="
 write_conf '# empty'
 ts add base
-check "起動中セッションの cwd が記録される" "/tmp" "$(ts dir base)"
+check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir base)"
+
+echo "=== ウィンドウが複数あれば、今開いているウィンドウの cwd を取る ==="
+write_conf '# empty'
+tmux -L "$SOCK" new-session -d -s multi -c /usr
+tmux -L "$SOCK" new-window -t 'multi:' -c /tmp
+tmux -L "$SOCK" new-window -t 'multi:' -c /var
+tmux -L "$SOCK" select-window -t 'multi:1'
+sleep 0.5
+check "番号最小ではなく開いているウィンドウ" "$TMP_REAL" "$(ts dir multi)"
+ts add multi
+check "add もそのウィンドウの cwd を記録する" "$TMP_REAL" "$(ts dir multi)"
+tmux -L "$SOCK" kill-session -t multi
 
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
-# menu は「今いるセッション」を一覧から除くため、2 つ起動して
+# menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
 # 現在地でない方が ● で出ることを確かめる。
 write_conf 'alpha	/tmp' 'zz	/var' 'beta'
 tmux -L "$SOCK" kill-server 2> /dev/null; sleep 1
@@ -120,10 +136,18 @@ tmux -L "$SOCK" new-session -d -s zz -c /var
 sleep 0.5
 cur=$(in_test_tmux tmux display-message -p '#S' 2> /dev/null)
 if [ "$cur" = "alpha" ]; then other=zz; odir=/var; else other=alpha; odir=/tmp; fi
-check "現在地は一覧から除かれる" "" "$(ts menu | awk -F'\t' -v c="$cur" '$2 == c')"
+if [ "$cur" = "alpha" ]; then cdir=/tmp; else cdir=/var; fi
+check "現在地は ◆ で末尾に 1 行だけ出る" "◆	$cur	$cdir" "$(ts menu | tail -1)"
+check "現在地は ● としては出ない" "1" "$(ts menu | awk -F'\t' -v c="$cur" '$2 == c' | wc -l | tr -d ' ')"
+check "tmux の外では ◆ を出さない" "" "$(env -u TMUX TMUX_TMPDIR="$TMPDIR_T" "$TS" menu | rg '^◆')"
 check "起動中は ● + 名前 + ディレクトリ" "●	$other	$odir" "$(ts menu | rg '^●' | head -1)"
 check "未起動は ○ でディレクトリ空" "○	beta	" "$(ts menu | rg '^○' | head -1)"
 check "列数は 3" "3" "$(ts menu | head -1 | awk -F'\t' '{print NF}')"
+write_conf 'beta'
+creal=$(cd "$cdir" && pwd -P); oreal=$(cd "$odir" && pwd -P)
+check "ディレクトリ未登録の現在地は cwd を () で出す" "◆	$cur	($creal)" "$(ts menu | tail -1)"
+check "ディレクトリ未登録の起動中も cwd を () で出す" "●	$other	($oreal)" "$(ts menu | rg '^●' | head -1)"
+check "未起動でディレクトリも無ければ空" "○	beta	" "$(ts menu | rg '^○' | head -1)"
 
 echo "=== 実際にセッションを作る ==="
 reset_server
@@ -193,7 +217,7 @@ tmux -L "$SOCK" kill-session -t any; sleep 1
 tmux -L "$SOCK" switch-client -c "$CL" -t game; sleep 2
 tmux -L "$SOCK" kill-session -t game; sleep 3
 check "フォールバック先が無ければ作る" "any" "$(fb_where)"
-check "作成時はプリセットの cwd を使う" "/tmp" \
+check "作成時はプリセットの cwd を使う" "$TMP_REAL" \
     "$(tmux -L "$SOCK" list-panes -s -t '=any' -F '#{pane_current_path}' 2> /dev/null | head -1)"
 
 fb_setup
