@@ -114,29 +114,6 @@ write_conf '# empty'
 ts add base
 check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir base)"
 
-echo "=== add-preview は ctrl-a の結果を表示し、ファイルは変えない ==="
-write_conf 'reg	/var' 'bare'
-before=$(cat "$TMUX_SESSIONS_FILE")
-check "起動中・未登録なら現在地で新規登録" "ctrl-a: add base  $TMP_REAL" \
-    "$(ts add-preview base '' | head -1)"
-check "未起動・未登録ならディレクトリなし" "ctrl-a: add nosuch (no dir)" \
-    "$(ts add-preview nosuch '' | head -1)"
-check "入力が空なら選択行の名前を使う" "ctrl-a: reg already added  /var (unchanged)" \
-    "$(ts add-preview '' reg | head -1)"
-check "入力が選択行より優先される" "ctrl-a: add base  $TMP_REAL" \
-    "$(ts add-preview base reg | head -1)"
-check "未起動・登録済みでディレクトリなし" "ctrl-a: bare already added (no dir; not running, so no cwd to record)" \
-    "$(ts add-preview bare '' | head -1)"
-check "名前が無ければその旨を出す" "ctrl-a: no name to add" "$(ts add-preview '' '' | head -1)"
-write_conf 'base'
-check "起動中・登録済みでディレクトリなしなら記録" "ctrl-a: set dir of base to $TMP_REAL" \
-    "$(ts add-preview base '' | head -1)"
-ts add base
-check "プレビューどおりに記録される" "$TMP_REAL" "$(ts dir base)"
-write_conf 'reg	/var' 'bare'
-ts add-preview base '' > /dev/null
-check "プレビューはプリセットを書き換えない" "$before" "$(cat "$TMUX_SESSIONS_FILE")"
-
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
 # menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
 # 現在地でない方が ● で出ることを確かめる。
@@ -154,6 +131,11 @@ check "tmux の外では ◆ を出さない" "" "$(env -u TMUX TMUX_TMPDIR="$TM
 check "起動中は ● + 名前 + ディレクトリ" "●	$other	$odir" "$(ts menu | rg '^●' | head -1)"
 check "未起動は ○ でディレクトリ空" "○	beta	" "$(ts menu | rg '^○' | head -1)"
 check "列数は 3" "3" "$(ts menu | head -1 | awk -F'\t' '{print NF}')"
+write_conf 'beta'
+creal=$(cd "$cdir" && pwd -P); oreal=$(cd "$odir" && pwd -P)
+check "ディレクトリ未登録の現在地は cwd を () で出す" "◆	$cur	($creal)" "$(ts menu | tail -1)"
+check "ディレクトリ未登録の起動中も cwd を () で出す" "●	$other	($oreal)" "$(ts menu | rg '^●' | head -1)"
+check "未起動でディレクトリも無ければ空" "○	beta	" "$(ts menu | rg '^○' | head -1)"
 
 echo "=== 実際にセッションを作る ==="
 reset_server

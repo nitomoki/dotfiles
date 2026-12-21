@@ -17,9 +17,6 @@
 #   tmux-sessionizer dir [NAME] テーマのディレクトリを表示（省略時は現在のセッション）
 #   tmux-sessionizer edit       プリセットを $EDITOR で開く
 #   tmux-sessionizer menu       fzf に渡す一覧を出力（内部利用）
-#   tmux-sessionizer add-preview [NAME] [候補]
-#                               ctrl-a で何が登録されるかを表示（内部利用。
-#                               fzf のプレビュー欄が呼ぶ）
 #   tmux-sessionizer on-session-changed CLIENT SESSION
 #                               セッション終了で飛ばされたクライアントを
 #                               フォールバック先へ寄せ直す（内部利用。tmux の
@@ -34,13 +31,14 @@
 #           もう一度 ctrl-a を押せば埋まる。
 #   ctrl-x  選択行をプリセットから削除
 #
-# 下のプレビュー欄に、今 ctrl-a を押すと何がどのディレクトリで登録されるかが出る。
-#
 # 一覧の記号:
 #   ●  起動中のセッション
 #   ○  プリセットのみ（未起動）
 #   ◆  今いるセッション（一覧の末尾。ctrl-a で登録する用）
 #
+# 一覧の 3 列目はプリセットのディレクトリ。プリセットにディレクトリが無く、
+# セッションが起動中なら、今の cwd を (…) で囲んで出す。ctrl-a を押すと
+# この cwd が記録される。
 # プリセットの実体は $TMUX_SESSIONS_FILE（既定 ~/.config/tmux/sessions）。
 # dotfiles には含めないローカルファイルなので、マシンごとに違うテーマを持てる。
 # 初回実行時に既定のテーマで自動生成される。
@@ -166,13 +164,7 @@ preset_dir() {
     expand_path "$raw"
 }
 
-# ctrl-a（add）で何が起きるかを決める。結果は ADD_NAME / ADD_DIR / ADD_ACTION に入る。
-#   new   新しい行を足す（ADD_DIR が空なら名前だけ）
-#   fill  登録済みでディレクトリが空の行に ADD_DIR を書き足す
-#   keep  何もしない（ADD_DIR は登録済みの値。空のこともある）
-# cmd_add と fzf のプレビュー（add-preview）の両方がこれを使う。判定を 1 か所に
-# しておかないと、プレビューの表示と実際に登録される内容がずれる。
-plan_add() {
+cmd_add() {
     # 最初の空でない引数を名前として採用する
     # （fzf からは `add {q} {2}` で「入力中の文字列 → 選択行」の順に渡される）
     local name="" dir="" a
@@ -186,16 +178,14 @@ plan_add() {
             name="$a"
         fi
     done
-    ADD_NAME=$(normalize_name "$name")
-    ADD_DIR=""
-    ADD_ACTION=keep
-    [ -z "$ADD_NAME" ] && return 0
+    name=$(normalize_name "$name")
+    [ -z "$name" ] && return 0
     init_conf || return 1
 
     # DIR 省略時、そのセッションが起動中なら現在地を拾って記録する
-    if [ -z "$dir" ] && tmux has-session -t "=$ADD_NAME" 2> /dev/null; then
+    if [ -z "$dir" ] && tmux has-session -t "=$name" 2> /dev/null; then
         local cur
-        cur=$(session_cwd "$ADD_NAME")
+        cur=$(session_cwd "$name")
         [ -n "$cur" ] && dir=$(shorten_path "$cur")
     fi
 
@@ -204,78 +194,37 @@ plan_add() {
     # ディレクトリを記録できるようにするため。既に入っている値は触らない
     # （ペインが一時的にサブディレクトリに居るだけで上書きされると困る。
     #   変更したいときは `edit` でファイルを直す）。
-    if presets | awk -v n="$ADD_NAME" '$0 == n { found = 1 } END { exit !found }'; then
-        ADD_DIR=$(presets_raw | awk -F'\t' -v n="$ADD_NAME" '$1 == n { print $2; exit }')
-        if [ -z "$ADD_DIR" ] && [ -n "$dir" ]; then
-            ADD_DIR="$dir"
-            ADD_ACTION=fill
+    if presets | awk -v n="$name" '$0 == n { found = 1 } END { exit !found }'; then
+        [ -z "$dir" ] && return 0
+        local existing
+        existing=$(presets_raw | awk -F'\t' -v n="$name" '$1 == n { print $2; exit }')
+        [ -n "$existing" ] && return 0
+        local tmp
+        tmp=$(mktemp -- "${CONF}.XXXXXX") || return 1
+        if awk -v n="$name" -v d="$dir" '
+            {
+                line = $0
+                sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$/, "", line)
+                if (line == "" || line ~ /^#/) { print; next }
+                i = match(line, /[[:space:]]/)
+                nm = (i == 0) ? line : substr(line, 1, i - 1)
+                if (nm == n && i == 0) { printf "%s\t%s\n", n, d; next }
+                print
+            }
+        ' "$CONF" > "$tmp"; then
+            mv -f -- "$tmp" "$CONF"
+        else
+            rm -f -- "$tmp"
+            return 1
         fi
         return 0
     fi
 
-    ADD_DIR="$dir"
-    ADD_ACTION=new
-}
-
-cmd_add() {
-    plan_add "$@" || return 1
-    case "$ADD_ACTION" in
-        new)
-            if [ -n "$ADD_DIR" ]; then
-                printf '%s\t%s\n' "$ADD_NAME" "$ADD_DIR" >> "$CONF"
-            else
-                printf '%s\n' "$ADD_NAME" >> "$CONF"
-            fi
-            ;;
-        fill)
-            local tmp
-            tmp=$(mktemp -- "${CONF}.XXXXXX") || return 1
-            if awk -v n="$ADD_NAME" -v d="$ADD_DIR" '
-                {
-                    line = $0
-                    sub(/^[[:space:]]+/, "", line); sub(/[[:space:]]+$/, "", line)
-                    if (line == "" || line ~ /^#/) { print; next }
-                    i = match(line, /[[:space:]]/)
-                    nm = (i == 0) ? line : substr(line, 1, i - 1)
-                    if (nm == n && i == 0) { printf "%s\t%s\n", n, d; next }
-                    print
-                }
-            ' "$CONF" > "$tmp"; then
-                mv -f -- "$tmp" "$CONF"
-            else
-                rm -f -- "$tmp"
-                return 1
-            fi
-            ;;
-    esac
-}
-
-# fzf のプレビュー欄に「ctrl-a を押したらどうなるか」を出す（内部利用）。
-# 引数は add と同じ（{q} {2}）。
-cmd_add_preview() {
-    plan_add "$@" || return 0
-    local name="$ADD_NAME" dir="$ADD_DIR"
-    case "$ADD_ACTION" in
-        new)
-            if [ -n "$dir" ]; then
-                printf 'ctrl-a: add %s  %s\n' "$name" "$dir"
-            else
-                printf 'ctrl-a: add %s (no dir)\n' "$name"
-                printf '  press ctrl-a again while it runs to record its cwd\n'
-            fi
-            ;;
-        fill) printf 'ctrl-a: set dir of %s to %s\n' "$name" "$dir" ;;
-        keep)
-            if [ -z "$name" ]; then
-                printf 'ctrl-a: no name to add\n'
-            elif [ -n "$dir" ]; then
-                printf 'ctrl-a: %s already added  %s (unchanged)\n' "$name" "$dir"
-                printf '  to change the dir: tmux-sessionizer edit\n'
-            else
-                printf 'ctrl-a: %s already added (no dir; not running, so no cwd to record)\n' "$name"
-            fi
-            ;;
-    esac
+    if [ -n "$dir" ]; then
+        printf '%s\t%s\n' "$name" "$dir" >> "$CONF"
+    else
+        printf '%s\n' "$name" >> "$CONF"
+    fi
 }
 
 cmd_del() {
@@ -405,7 +354,12 @@ cmd_menu() {
     ' | while IFS=$'\t' read -r kind name; do
         local d
         d=$(preset_dir "$name")
-        [ -n "$d" ] && d=$(shorten_path "$d")
+        if [ -n "$d" ]; then
+            d=$(shorten_path "$d")
+        elif [ "$kind" != P ]; then
+            d=$(session_cwd "$name")
+            [ -n "$d" ] && d="($(shorten_path "$d"))"
+        fi
         case "$kind" in
             R) printf '●\t%s\t%s\n' "$name" "$d" ;;
             C) printf '◆\t%s\t%s\n' "$name" "$d" ;;
@@ -448,9 +402,7 @@ cmd_pick() {
         --prompt='session> ' \
         --header='enter:switch/create  ctrl-a:add preset  ctrl-x:remove preset' \
         --delimiter=$'\t' --nth=2 --with-nth='1,2,3' --tabstop=2 \
-        --preview="'$SELF' add-preview {q} {2}" \
-        --preview-window='down,2,wrap,border-top' \
-        --bind="ctrl-a:execute-silent('$SELF' add {q} {2})+reload('$SELF' menu)+refresh-preview" \
+        --bind="ctrl-a:execute-silent('$SELF' add {q} {2})+reload('$SELF' menu)" \
         --bind="ctrl-x:execute-silent('$SELF' del {2})+reload('$SELF' menu)" \
         --print-query)
     rc=$?
@@ -472,7 +424,6 @@ cmd_pick() {
 case "${1:-}" in
     switch) shift; goto_session "${1:-}" ;;
     add)  shift; cmd_add "$@" ;;
-    add-preview) shift; cmd_add_preview "$@" ;;
     del)  shift; cmd_del "${1:-}" ;;
     list) presets ;;
     dir)  shift; cmd_dir "${1:-}" ;;
