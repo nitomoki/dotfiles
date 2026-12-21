@@ -117,19 +117,19 @@ check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir
 echo "=== add-preview は ctrl-a の結果を表示し、ファイルは変えない ==="
 write_conf 'reg	/var' 'bare'
 before=$(cat "$TMUX_SESSIONS_FILE")
-check "起動中・未登録なら現在地で新規登録" "ctrl-a → 新規登録: base  $TMP_REAL" \
+check "起動中・未登録なら現在地で新規登録" "ctrl-a: add base  $TMP_REAL" \
     "$(ts add-preview base '' | head -1)"
-check "未起動・未登録ならディレクトリなし" "ctrl-a → 新規登録: nosuch（ディレクトリなし）" \
+check "未起動・未登録ならディレクトリなし" "ctrl-a: add nosuch (no dir)" \
     "$(ts add-preview nosuch '' | head -1)"
-check "入力が空なら選択行の名前を使う" "ctrl-a → 登録済み: reg  /var（変更しない）" \
+check "入力が空なら選択行の名前を使う" "ctrl-a: reg already added  /var (unchanged)" \
     "$(ts add-preview '' reg | head -1)"
-check "入力が選択行より優先される" "ctrl-a → 新規登録: base  $TMP_REAL" \
+check "入力が選択行より優先される" "ctrl-a: add base  $TMP_REAL" \
     "$(ts add-preview base reg | head -1)"
-check "未起動・登録済みでディレクトリなし" "ctrl-a → 登録済み: bare（ディレクトリなし。起動していないので記録できない）" \
+check "未起動・登録済みでディレクトリなし" "ctrl-a: bare already added (no dir; not running, so no cwd to record)" \
     "$(ts add-preview bare '' | head -1)"
-check "名前が無ければその旨を出す" "ctrl-a → 登録する名前がない" "$(ts add-preview '' '' | head -1)"
+check "名前が無ければその旨を出す" "ctrl-a: no name to add" "$(ts add-preview '' '' | head -1)"
 write_conf 'base'
-check "起動中・登録済みでディレクトリなしなら記録" "ctrl-a → base のディレクトリを記録: $TMP_REAL" \
+check "起動中・登録済みでディレクトリなしなら記録" "ctrl-a: set dir of base to $TMP_REAL" \
     "$(ts add-preview base '' | head -1)"
 ts add base
 check "プレビューどおりに記録される" "$TMP_REAL" "$(ts dir base)"

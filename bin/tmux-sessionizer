@@ -258,21 +258,21 @@ cmd_add_preview() {
     case "$ADD_ACTION" in
         new)
             if [ -n "$dir" ]; then
-                printf 'ctrl-a → 新規登録: %s  %s\n' "$name" "$dir"
+                printf 'ctrl-a: add %s  %s\n' "$name" "$dir"
             else
-                printf 'ctrl-a → 新規登録: %s（ディレクトリなし）\n' "$name"
-                printf '  起動して作業してから、もう一度 ctrl-a で現在地を記録できる\n'
+                printf 'ctrl-a: add %s (no dir)\n' "$name"
+                printf '  press ctrl-a again while it runs to record its cwd\n'
             fi
             ;;
-        fill) printf 'ctrl-a → %s のディレクトリを記録: %s\n' "$name" "$dir" ;;
+        fill) printf 'ctrl-a: set dir of %s to %s\n' "$name" "$dir" ;;
         keep)
             if [ -z "$name" ]; then
-                printf 'ctrl-a → 登録する名前がない\n'
+                printf 'ctrl-a: no name to add\n'
             elif [ -n "$dir" ]; then
-                printf 'ctrl-a → 登録済み: %s  %s（変更しない）\n' "$name" "$dir"
-                printf '  ディレクトリを変えるときは tmux-sessionizer edit\n'
+                printf 'ctrl-a: %s already added  %s (unchanged)\n' "$name" "$dir"
+                printf '  to change the dir: tmux-sessionizer edit\n'
             else
-                printf 'ctrl-a → 登録済み: %s（ディレクトリなし。起動していないので記録できない）\n' "$name"
+                printf 'ctrl-a: %s already added (no dir; not running, so no cwd to record)\n' "$name"
             fi
             ;;
     esac
@@ -428,7 +428,7 @@ goto_session() {
         if [ -n "$dir" ] && [ -d "$dir" ]; then
             tmux new-session -d -s "$name" -c "$dir" || return 1
         else
-            [ -n "$dir" ] && printf 'tmux-sessionizer: %s: ディレクトリが無いので既定の場所で作成します\n' "$dir" >&2
+            [ -n "$dir" ] && printf 'tmux-sessionizer: %s: no such dir; creating in the default dir\n' "$dir" >&2
             tmux new-session -d -s "$name" || return 1
         fi
     fi
@@ -440,13 +440,13 @@ goto_session() {
 }
 
 cmd_pick() {
-    command -v fzf > /dev/null 2>&1 || die "fzf が見つかりません（prefix + S の choose-tree を使ってください）"
+    command -v fzf > /dev/null 2>&1 || die "fzf not found (use prefix + S for choose-tree instead)"
 
     local out rc sel
     out=$(cmd_menu | fzf \
         --reverse \
         --prompt='session> ' \
-        --header='enter:切替/作成  ctrl-a:プリセット追加  ctrl-x:プリセット削除' \
+        --header='enter:switch/create  ctrl-a:add preset  ctrl-x:remove preset' \
         --delimiter=$'\t' --nth=2 --with-nth='1,2,3' --tabstop=2 \
         --preview="'$SELF' add-preview {q} {2}" \
         --preview-window='down,2,wrap,border-top' \
@@ -488,5 +488,5 @@ case "${1:-}" in
         ' "$SELF"
         ;;
     "")   cmd_pick ;;
-    *)    die "unknown subcommand: $1（--help を参照）" ;;
+    *)    die "unknown subcommand: $1 (see --help)" ;;
 esac
