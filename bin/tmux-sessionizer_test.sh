@@ -114,6 +114,18 @@ write_conf '# empty'
 ts add base
 check "起動中セッションの cwd が記録される" "$TMP_REAL" "$(ts dir base)"
 
+echo "=== ウィンドウが複数あれば、今開いているウィンドウの cwd を取る ==="
+write_conf '# empty'
+tmux -L "$SOCK" new-session -d -s multi -c /usr
+tmux -L "$SOCK" new-window -t 'multi:' -c /tmp
+tmux -L "$SOCK" new-window -t 'multi:' -c /var
+tmux -L "$SOCK" select-window -t 'multi:1'
+sleep 0.5
+check "番号最小ではなく開いているウィンドウ" "$TMP_REAL" "$(ts dir multi)"
+ts add multi
+check "add もそのウィンドウの cwd を記録する" "$TMP_REAL" "$(ts dir multi)"
+tmux -L "$SOCK" kill-session -t multi
+
 echo "=== menu の出力形（記号 TAB 名前 TAB ディレクトリ） ==="
 # menu は「今いるセッション」を ◆ で末尾に回すため、2 つ起動して
 # 現在地でない方が ● で出ることを確かめる。

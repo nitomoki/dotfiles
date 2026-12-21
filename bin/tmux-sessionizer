@@ -147,12 +147,15 @@ presets() {
     presets_raw | cut -f1
 }
 
-# 起動中セッションの現在地（アクティブペインの cwd）。
+# 起動中セッションの現在地（今開いているウィンドウのアクティブペインの cwd）。
 # display-message -t '=name' はセッション名をペイン target に解決できず空を返す
 # （実測）ので、list-panes -s から拾う。
+# pane_active はウィンドウごとに 1 つずつ立つので、それだけで絞ると
+# 番号最小のウィンドウのペインを拾ってしまう。window_active と両方で絞る。
 session_cwd() {
     local name="$1"
-    tmux list-panes -s -t "=$name" -F '#{?pane_active,#{pane_current_path},}' 2> /dev/null \
+    tmux list-panes -s -t "=$name" \
+        -F '#{?#{&&:#{window_active},#{pane_active}},#{pane_current_path},}' 2> /dev/null \
         | awk 'NF { print; exit }'
 }
 
