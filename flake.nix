@@ -67,11 +67,27 @@
         ];
       };
 
+      # NixOS の NucBox。home-manager は NixOS の中で動かす（Mac の nix-darwin と同じ形）。
+      # homeConfigurations.nucbox は Ubuntu の NucBox 用で、NixOS ではこちらを使う。
+      nixosConfigurations.nucbox = nixpkgs.lib.nixosSystem {
+        modules = [
+          ./nix/nixos/nucbox/configuration.nix
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.extraSpecialArgs.machine = "nucbox";
+            home-manager.users.tomoki = ./nix/home.nix;
+            # Ubuntu で使っていた standalone の home-manager が張ったファイルと重なったときの退避先。
+            home-manager.backupFileExtension = "pre-nixos";
+          }
+        ];
+      };
+
       systems = nixpkgs.lib.unique (nixpkgs.lib.mapAttrsToList (_: m: m.system) machines);
       forAllSystems = f: nixpkgs.lib.genAttrs systems f;
     in
     {
-      inherit darwinConfigurations;
+      inherit darwinConfigurations nixosConfigurations;
       homeConfigurations = nixpkgs.lib.mapAttrs mkHome machines;
 
       # 初回は home-manager コマンドが無いので `nix run .#home-manager` で呼ぶ。
