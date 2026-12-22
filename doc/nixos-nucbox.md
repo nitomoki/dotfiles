@@ -15,8 +15,9 @@ NixOS の中で動く（`nix/home.nix` をそのまま使う）。
 - ホームは丸ごとは写さない。作り直せるもの（キャッシュ、ビルドの成果物、古い Claude Code）と、
   NixOS では動かないもの（Ubuntu の python3 の venv と pip --user）を除く。除くものの一覧は
   `etc/nucbox-migrate.sh excludes` がその場で作る。
-- Docker（イメージとボリューム）と Obsidian（アプリの設定と obsidian-cli）は移さない。
-  Obsidian の保管庫そのものはホームの中のデータとして写す。
+- Docker と Obsidian は NixOS には入れず、そのデータ（Docker のイメージとボリューム、
+  Obsidian のアプリの設定と obsidian-cli）も移さない。Obsidian の保管庫そのものは
+  ホームの中のデータとして写す。`obsidian.service` は Ubuntu でだけ配る。
 
 ## VM で試す
 

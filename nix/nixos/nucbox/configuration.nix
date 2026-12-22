@@ -27,7 +27,6 @@
   nixpkgs.config.allowUnfreePredicate =
     pkg:
     builtins.elem (lib.getName pkg) [
-      "obsidian"
       "steam"
       "steam-unwrapped"
     ];
@@ -88,7 +87,6 @@
       "wheel"
       "networkmanager"
       "kvm"
-      "docker"
     ];
     shell = pkgs.zsh;
     # moshi-hook（ユーザーの systemd サービス）を、ログインしていなくても動かすため。
@@ -198,21 +196,16 @@
   };
 
   # --- Nix の外で作られたプログラム ---
-  # ~/.local/bin の claude・uv・obsidian-cli や、uv が入れる Python の wheel は
+  # ~/.local/bin の claude・uv や、uv が入れる Python の wheel は
   # /lib64/ld-linux-x86-64.so.2 と FHS のライブラリを前提にした動的リンクのバイナリ。
   programs.nix-ld.enable = true;
-  # /bin/bash や /usr/bin/obsidian のような固定のパスを、PATH から解決して見せる。
+  # /bin/bash のような固定のパスを、PATH から解決して見せる。
   # claude/settings.dotfiles.json の CLAUDE_CODE_SHELL、Makefile の SHELL、
-  # etc/*.sh の shebang、obsidian.service の ExecStart がこの形で書いてある。
+  # etc/*.sh の shebang がこの形で書いてある。
   # ls には出てこないが、存在の確認と実行はできる。
   services.envfs.enable = true;
 
   # --- アプリ ---
-  # docker.service は常駐させず、docker コマンドが叩いたときにソケットから起動する。
-  virtualisation.docker = {
-    enable = true;
-    enableOnBoot = false;
-  };
   programs.steam.enable = true;
   programs.firefox.enable = true;
 
@@ -252,7 +245,6 @@
     nmap
 
     chromium
-    obsidian
     wezterm
     mozc # mozc-utils-gui（辞書ツール）に当たるもの
 
