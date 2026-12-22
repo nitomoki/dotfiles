@@ -15,6 +15,7 @@ UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
 IS_MAC := yes
 endif
+IS_NIXOS := $(if $(wildcard /etc/NIXOS),yes)
 
 # flake の homeConfigurations / darwinConfigurations の名前。~/.claude/CLAUDE.md の
 # 規約に合わせ hostname で見分け、macOS は hostname に依らず mac とする。
@@ -47,23 +48,29 @@ DARWIN_REBUILD := sudo -H env NIX_CONFIG='experimental-features = nix-command fl
 DARWIN_BREWFILE := $(NIX) eval --raw .\#darwinConfigurations.mac.config.homebrew.brewfile
 ifdef IS_MAC
 NIX_BUILD_TARGET := .\#darwinConfigurations.mac.system
+else ifdef IS_NIXOS
+NIX_BUILD_TARGET := .\#nixosConfigurations.$(MACHINE).config.system.build.toplevel
 else
 NIX_BUILD_TARGET := .\#homeConfigurations.$(MACHINE).activationPackage
 endif
 
-.PHONY: help switch nix-build nix-check nix-update setup markdown-reader packages-diff setup-wezterm-windows alt-ime-windows
+.PHONY: help switch nix-build nix-check nix-update nixos-vm setup markdown-reader packages-diff setup-wezterm-windows alt-ime-windows
 
 help: ## ヘルプを表示
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
-switch: ## 配布とパッケージを反映（Mac: nix-darwin + Homebrew / Linux: home-manager）
+switch: ## 配布とパッケージを反映（Mac: nix-darwin + Homebrew / NixOS: nixos-rebuild / Linux: home-manager）
 # home-manager のリンクは worktree ではなく常に ~/dotfiles を指すが、配るファイルの一覧は
 # 実行した場所から取る。worktree で switch すると、まだ ~/dotfiles に無いファイルへの
 # リンク切れが配られるので断る。worktree では nix-build で確認する。
 	@if [ "$(IN_WORKTREE)" = yes ]; then echo "worktree では switch しない（make nix-build で確認する）"; exit 1; fi
 ifdef IS_MAC
 	$(DARWIN_REBUILD) switch --flake .#mac
+else ifdef IS_NIXOS
+# --sudo は評価とビルドを自分で行い、切り替えだけを root で行う。sudo nixos-rebuild だと
+# root が自分の持ち物の git リポジトリを読むことになり、git の所有者チェックで止まる。
+	nixos-rebuild switch --flake .#$(MACHINE) --sudo
 else
 	$(NIX) run .#home-manager -- switch --flake .#$(MACHINE) $(HM_FLAGS)
 endif
@@ -77,6 +84,9 @@ nix-check: ## 全マシンの設定を評価し、このマシンの分をビル
 nix-update: ## flake.lock の nixpkgs / home-manager を更新
 	$(NIX) flake update
 
+nixos-vm: ## NucBox の NixOS 設定を VM にしてビルドする（起動は ./result/bin/run-tomoki-NucBox-G10-vm。kvm グループが要る）
+	$(NIX) build .\#nixosConfigurations.nucbox.config.system.build.vm
+
 setup: ## OS 側の設定を反映（Nix で扱えないもの。Linux: apt・ufw・chsh / macOS: ショートカット・chsh）
 	@bash $(SETUP_SCRIPT)
 
@@ -84,7 +94,9 @@ markdown-reader: ## 私用フォークの markdown-reader を ~/.local/bin に�
 	@bash etc/markdown-reader.sh
 
 packages-diff: ## インストール済みと一覧の差分を表示（Linux: apt-mark vs packages.txt / macOS: brew vs nix/darwin.nix）
-ifdef IS_MAC
+ifdef IS_NIXOS
+	@echo "NixOS ではパッケージの一覧は nix/nixos/nucbox/configuration.nix にあり、差分は出ない。"
+else ifdef IS_MAC
 	@echo "[ nix/darwin.nix にあるが未インストール ]"
 	@$(DARWIN_BREWFILE) | brew bundle check --verbose --no-upgrade --file=- || true
 	@echo ""

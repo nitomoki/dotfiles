@@ -94,7 +94,8 @@ in
 
   # ~/.config/nix/nix.conf を生成する。初回の switch はまだこれが無いので、Makefile が
   # --extra-experimental-features を付けて呼ぶ。
-  nix.package = pkgs.nix;
+  # mkDefault なのは、NixOS の中で動かすと home-manager が OS の nix を同じオプションに入れるため。
+  nix.package = lib.mkDefault pkgs.nix;
   nix.settings.experimental-features = [
     "nix-command"
     "flakes"
@@ -236,7 +237,7 @@ in
   # 「デスクトップ」などを作る）。音楽・画像などは専用のフォルダを作らずホームを指す。
   xdg.userDirs = lib.mkIf (machine == "nucbox") {
     enable = true;
-    package = null; # Ubuntu の xdg-user-dirs を使う
+    package = null; # OS の xdg-user-dirs を使う（Ubuntu も NixOS の GNOME も入れている）
     setSessionVariables = false;
     desktop = "${config.home.homeDirectory}/Desktop";
     download = "${config.home.homeDirectory}/Downloads";
