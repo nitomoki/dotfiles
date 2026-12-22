@@ -12,6 +12,11 @@ NixOS の中で動く（`nix/home.nix` をそのまま使う）。
   Ubuntu を消さずに残す。
 - ホーム、SSH のホスト鍵、Tailscale のノード、RDP の証明書は、NixOS から Ubuntu の
   パーティションを読み取り専用でマウントして写す。
+- ホームは丸ごとは写さない。作り直せるもの（キャッシュ、ビルドの成果物、古い Claude Code）と、
+  NixOS では動かないもの（Ubuntu の python3 の venv と pip --user）を除く。除くものの一覧は
+  `etc/nucbox-migrate.sh excludes` がその場で作る。
+- Docker（イメージとボリューム）と Obsidian（アプリの設定と obsidian-cli）は移さない。
+  Obsidian の保管庫そのものはホームの中のデータとして写す。
 
 ## VM で試す
 
@@ -32,11 +37,44 @@ kvm グループに入ったあとログインし直していないなら、`sg 
 
 ## 1. Ubuntu の上で準備する
 
-1. NixOS の設定が master に入っていることを確かめる。インストールは GitHub の master の
-   flake から行う。
-2. ホームをバックアップする。パーティションの操作に失敗すると戻せない。
-   - 例: `rclone sync ~/ gdrive:nucbox-home --exclude '.cache/**' --exclude '.local/share/Trash/**'`
-3. NixOS の graphical ISO（GNOME 版、26.11）を nixos.org から取り、USB メモリに書く。
+1. `~/dotfiles` を master に pull する。インストールは GitHub の master の flake から行い、
+   下で使う `etc/nucbox-migrate.sh` も master にある。
+2. 片付いていない git リポジトリを洗い出す。
+
+   ```bash
+   bash ~/dotfiles/etc/nucbox-migrate.sh check-repos
+   ```
+
+   - 「未 push」「変更」「stash」が 0 でないものは、push かコミットをしておく。
+   - 「リモートなし」のものは、写す以外に守る手段が無い。下のバックアップに入ることを確かめる。
+3. Ubuntu の python3（/usr/bin）で作った venv の中身を記録する。
+
+   ```bash
+   bash ~/dotfiles/etc/nucbox-migrate.sh freeze-venvs
+   ```
+
+   `~/venv-freeze/` に venv ごとの一覧（venv の場所と Python の版も先頭に書く）ができる。
+   NixOS の python3 は版が違い、これらの venv は動かないので写さない。移行後にこの一覧から
+   作り直す。Ubuntu の python3 で動かす必要があるので、必ず移行の前に行う。
+4. ホームをバックアップする。パーティションの操作に失敗すると戻せない。ホームには SSH の
+   秘密鍵や各種のログイン情報があるので、暗号化しないまま外のサービスに上げない。
+
+   外付けディスクに取る場合:
+
+   ```bash
+   bash ~/dotfiles/etc/nucbox-migrate.sh excludes > /tmp/nucbox-excludes.txt
+   rsync -aHAX --info=progress2 --exclude-from=/tmp/nucbox-excludes.txt ~/ /media/tomoki/<ディスク>/nucbox-home/
+   ```
+
+   Google Drive に取る場合は、`rclone config` で gdrive: の上に crypt のリモート（例:
+   `gdrive-crypt:`）を作り、そこへ上げる。
+
+   ```bash
+   bash ~/dotfiles/etc/nucbox-migrate.sh excludes ~ --rclone > /tmp/nucbox-excludes.rclone
+   rclone sync ~/ gdrive-crypt:nucbox-home --filter-from /tmp/nucbox-excludes.rclone --links
+   ```
+
+5. NixOS の graphical ISO（GNOME 版、26.11）を nixos.org から取り、USB メモリに書く。
    Windows なら Rufus（DD モード）などで書く。GParted が入っている。
 
 ## 2. USB から起動してパーティションを作る
@@ -64,6 +102,9 @@ sudo nixos-install --flake github:nitomoki/dotfiles#nucbox --no-root-passwd
 sudo nixos-enter --root /mnt -c 'passwd tomoki'
 ```
 
+- tomoki のパスワードは Ubuntu と同じにする。GNOME のキーリング（`~/.local/share/keyrings`）は
+  ログインのパスワードで暗号化されていて、同じならログイン時に自動で開く。
+
 - flake は GitHub から取る。Ubuntu 側の `~/dotfiles` を指すと、root が tomoki の git
   リポジトリを読むことになり、git の所有者チェックで止まる。ISO は有線の DHCP で
   ネットワークにつながる。
@@ -83,19 +124,80 @@ sudo mount -o ro /dev/nvme0n1p2 /ubuntu
 
 ### ホーム
 
-Nix のプロファイルは Ubuntu の `/nix/store` を指していて、NixOS には無い。写すと
-home-manager がそれを更新しようとして失敗するので、除いて写す。
-
 ```bash
-sudo rsync -aHAX --info=progress2 \
-  --exclude '/.cache/' \
-  --exclude '/.nix-profile' --exclude '/.nix-defexpr' \
-  --exclude '/.local/state/nix/' --exclude '/.local/state/home-manager/' \
+bash /ubuntu/home/tomoki/dotfiles/etc/nucbox-migrate.sh excludes /ubuntu/home/tomoki > /tmp/nucbox-excludes.txt
+sudo rsync -aHAX --info=progress2 --chown=tomoki:users \
+  --exclude-from=/tmp/nucbox-excludes.txt \
   /ubuntu/home/tomoki/ /home/tomoki/
 sudo systemctl restart home-manager-tomoki.service
 ```
 
-home-manager が張るファイルと重なったものは `<名前>.pre-nixos` に退避される。
+- 除くもの（`excludes` の出力にコメント付きで並ぶ）:
+  - キャッシュとビルドの成果物（`~/.cache`、`node_modules`、cargo の `target`、CMake の
+    ビルドディレクトリ、`~/.npm`・`~/.bun`・`~/.cargo/registry`・`~/go/pkg` など）
+  - Claude Code の古い版（使っている版だけ写す）
+  - Ubuntu の Nix と home-manager の状態、home-manager が張ったリンク（NixOS の
+    home-manager が張り直す）
+  - Ubuntu の python3 の venv、pip --user のパッケージと `~/.local/bin` のそのスクリプト
+  - Ubuntu のパッケージや snap を指すユーザーユニットのリンク、snap のデータ
+  - Docker と Obsidian の設定
+- `--chown` を付けるのは、Ubuntu ではユーザーのグループが tomoki（1000）、NixOS では
+  users（100）で、付けないと名前の無い gid 1000 が残るため。
+- home-manager が張るファイルと重なったものは `<名前>.pre-nixos` に退避される。
+
+### Firefox のプロファイル
+
+Ubuntu の Firefox は snap で、プロファイルの場所が違う。NixOS の Firefox を一度も起動しない
+うちに写す（起動すると空のプロファイルが別の場所にできる）。
+
+```bash
+sudo rsync -aHAX --chown=tomoki:users /ubuntu/home/tomoki/snap/firefox/common/.mozilla/ /home/tomoki/.mozilla/
+```
+
+保存したパスワードは Firefox 自身が暗号化していて、キーリングに頼らないので、写せば読める。
+
+### Python の venv
+
+Ubuntu で取った `~/venv-freeze/` の一覧から、同じ版の Python（uv が入れる）で作り直す。
+
+```bash
+for f in ~/venv-freeze/*.txt; do
+  v=$(sed -n 's/^# venv: //p' "$f")
+  py=$(sed -n 's/^# python: \([0-9]*\.[0-9]*\).*/\1/p' "$f")
+  uv venv --python "$py" "$v" && uv pip install --python "$v/bin/python" -r "$f"
+done
+```
+
+- C の拡張をソースからビルドするパッケージは、NixOS ではヘッダが見つからずに失敗することが
+  ある。そのときは `nix shell` で要るライブラリを足してから入れ直す。
+- uv の Python（`~/.local/share/uv/python`）で作った venv は写してあり、nix-ld の上で
+  そのまま動く。
+- pip --user で入れていたもの（pdfplumber など）は写していない。`uv run --with <パッケージ>`
+  で使う。
+
+### そのほか
+
+- GNOME の拡張は Ubuntu のものと名前（UUID）が違うので、有効にし直す。設定は dconf ごと
+  写してあるので引き継がれる。
+
+  ```bash
+  for u in dash-to-dock@micxgx.gmail.com appindicatorsupport@rgcjonas.gmail.com tiling-assistant@leleat-on-github; do
+    gnome-extensions enable "$u"
+  done
+  ```
+
+- moshi-hook のユーザーユニットの PATH（`~/.config/systemd/user/moshi-hook.service.d/` の
+  drop-in）に、`/run/current-system/sw/bin` を足す。OS に入れたコマンド（python3 など）が
+  moshi-hook から見えるようにするため。足したら `systemctl --user daemon-reload` と
+  `systemctl --user restart moshi-hook`。
+- Bluetooth の機器（マウスなど）はペアリングし直す。
+
+### 移さないもの
+
+- Docker のイメージとボリューム（Ubuntu の `/var/lib/docker`）。Ubuntu のパーティションを
+  消すと無くなる。
+- Obsidian のアプリの設定（`~/.config/obsidian`）と `obsidian-cli`。
+- 作り直せるもの。プロジェクトごとに `bun install`・`npm ci`・`cargo build` などで戻す。
 
 ### SSH のホスト鍵
 
@@ -155,6 +257,7 @@ nmcli device wifi connect <SSID> password <PSK>
 - `systemctl --user status moshi-hook`。PATH の drop-in は `~/.nix-profile/bin` を含むので
   そのまま動く。
 - `~/.local/bin/claude --version`（nix-ld で動く）。
+- 作り直した venv と、uv の Python の venv で `import` が通る（torch など大きなものも）。
 - `systemctl show user-1000.slice -p MemoryHigh -p MemoryMax -p MemorySwapMax`。
 - Windows の mstsc と Mac から RDP、WezTerm から et、iPhone の Moshi から mosh。
 - GNOME の拡張（dash-to-dock、AppIndicator、Tiling Assistant）は「拡張機能」アプリで有効にする。
@@ -162,6 +265,9 @@ nmcli device wifi connect <SSID> password <PSK>
 設定を変えたら `make switch`（中で `nixos-rebuild switch --sudo` を呼ぶ）。
 
 ## 6. Ubuntu を消す（しばらく使ってから）
+
+消す前に、Ubuntu のパーティションにしか無いもの（写さなかったもの）で要るものが無いかを
+確かめる。
 
 - `configuration.nix` の `boot.loader.systemd-boot.extraEntries."ubuntu.conf"` を消す。
 - ESP の `EFI/ubuntu` を消し、NVRAM の Ubuntu の項目を `efibootmgr` で消す。
