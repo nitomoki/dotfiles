@@ -200,7 +200,10 @@ in
     // lib.optionalAttrs (builtins.pathExists (src + "/.config/wezterm/wezterm_${machine}.lua")) {
       ".config/wezterm/wezterm_env.lua".source = link ".config/wezterm/wezterm_${machine}.lua";
     }
-    // lib.optionalAttrs isLinux (
+    # obsidian.service は Ubuntu でだけ配る。NixOS には Obsidian を入れていない。
+    # submoduleSupport.enable は home-manager が NixOS（や nix-darwin）のモジュールとして
+    # 動くときに立つ。
+    // lib.optionalAttrs (isLinux && !config.submoduleSupport.enable) (
       lib.genAttrs systemdUserFiles (f: {
         source = link f;
       })
