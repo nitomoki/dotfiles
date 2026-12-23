@@ -113,8 +113,29 @@ sudo nixos-enter --root /mnt -c 'passwd tomoki'
   `EFI/ubuntu` に残り、systemd-boot の「Ubuntu」から起動できる。
 - root にはパスワードを付けない。管理者の操作は tomoki の sudo（wheel）で行う。
 
-再起動して NixOS に入る。この時点では RDP が使えないので、画面とキーボードをつなぐか、
+`sudo umount -R /mnt` で取り外してから再起動し、USB を抜いて NixOS に入る。この時点では
+RDP が使えないので、画面とキーボードをつなぐか、
 同じ LAN から ssh（パスワード）で入る。
+
+### Ubuntu が先に起動するとき
+
+NucBox の UEFI は、`efibootmgr -o` で NixOS を先頭にしても、起動のたびに Ubuntu の登録を
+先頭へ戻すことがある。並べ替えるだけでは直らないので、Ubuntu の登録を消す。Ubuntu 本体と
+ESP の `EFI/ubuntu` は残り、systemd-boot の「Ubuntu」から起動できる。
+
+番号は環境で変わるので、先に `sudo efibootmgr` で確かめる。NixOS には入れていないので、
+`sudo nix shell nixpkgs#efibootmgr -c efibootmgr` で動かす。
+
+```bash
+sudo efibootmgr -b <Ubuntu の番号> -B
+sudo efibootmgr -n <Linux Boot Manager の番号>   # 次の 1 回だけ NixOS を指定する
+```
+
+- UEFI は `ubuntu` の登録を作り直すが、Linux Boot Manager の後ろに入り、その次の再起動でも
+  順番は保たれた。
+- それでも Ubuntu が先になるときは、UEFI の設定画面で起動順の 1 番目を Linux Boot Manager に
+  する（試していない）。
+- Ubuntu が起動している間に変わったファイルは NixOS には入らない。
 
 ## 4. NixOS で Ubuntu から引き継ぐ
 
@@ -145,6 +166,13 @@ sudo systemctl restart home-manager-tomoki.service
 - `--chown` を付けるのは、Ubuntu ではユーザーのグループが tomoki（1000）、NixOS では
   users（100）で、付けないと名前の無い gid 1000 が残るため。
 - home-manager が張るファイルと重なったものは `<名前>.pre-nixos` に退避される。
+- zsh のプラグインの置き場所から、グループの書き込み権限を外す。Ubuntu で作ったディレクトリは
+  グループから書き込め、NixOS ではそのグループが共用の users になるので、zsh を開くたびに
+  compinit が `insecure directories` と聞いてくる。
+
+  ```bash
+  chmod -R g-w ~/.local/share/sheldon
+  ```
 
 ### Firefox のプロファイル
 
