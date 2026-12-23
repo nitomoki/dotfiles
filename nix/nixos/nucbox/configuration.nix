@@ -57,6 +57,10 @@
     enable = true;
     nssmdns4 = true;
   };
+  # resolvconf は resolv.conf を書き換えるたびに nscd を再起動する。起動直後は NetworkManager や
+  # tailscaled の書き換えが続き、systemd の既定の上限（10 秒に 5 回）を超えて nscd が
+  # 止まったままになるので、上限を外す。
+  systemd.services.nscd.startLimitIntervalSec = 0;
 
   # --- 言語と入力 ---
   time.timeZone = "Asia/Tokyo";
