@@ -208,6 +208,11 @@
   # etc/*.sh の shebang がこの形で書いてある。
   # ls には出てこないが、存在の確認と実行はできる。
   services.envfs.enable = true;
+  # make が SHELL の /bin/bash を起動するときは PATH からの解決が効かず、見つからない扱いになる。
+  # PATH に頼らない予備の置き場所（既定では sh と env だけ）に bash を足す。
+  services.envfs.extraFallbackPathCommands = ''
+    ln -s ${lib.getExe pkgs.bash} $out/bash
+  '';
 
   # --- アプリ ---
   programs.steam.enable = true;
