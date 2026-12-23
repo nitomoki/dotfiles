@@ -5,7 +5,7 @@
 ## 全体構成
 
 ```
-[Windows]  →  [WSL2 (Ubuntu)]  →  [Nucbox (Ubuntu, mini PC)]
+[Windows]  →  [WSL2 (Ubuntu)]  →  [Nucbox (NixOS, mini PC)]
  WezTerm GUI     mosh/ssh で接続       mosh/ssh で接続
 
 [Mac (MacBook Air)]  →  [Nucbox]
@@ -15,7 +15,7 @@
 判定：
 
 - `uname -s` が `Darwin` → Mac（hostname は `tomoki-mac.local` だが、変わりうるので OS で見る）
-- `hostname` が `tomoki-NucBox-G10` → Nucbox（mini PC）
+- `hostname` が `tomoki-NucBox-G10` → Nucbox（mini PC、NixOS）
 - それ以外 → WSL2 か Windows ネイティブ
 
 すべてのマシンで dotfiles と Claude Code が動く。
@@ -23,6 +23,7 @@
 ## 含意（取り違えやすいポイント）
 
 - 実行するシェルコマンドは**今いるマシンのローカル**で走る。Nucbox には `/mnt/c/...` のような Windows パスは無い（WSL2 には存在する）。
+- Nucbox は NixOS なので `apt` は無く、`/etc` を直接書き換えても残らない。OS の設定とパッケージは `~/dotfiles/nix/nixos/nucbox/` を編集して `make switch` で反映する。一度だけ使うコマンドは `nix shell nixpkgs#<pkg> -c <cmd>` で動かす。
 - Windows 経由で使うとき、WezTerm GUI 本体は Windows 上で動いている。Nucbox / WSL2 側で `~/dotfiles/.config/wezterm/` を編集しても**手元の表示には即反映されない**（dotfiles を Windows 側にデプロイして初めて効く）。
 - IME（Windows IME / Mozc）も Windows 側にある。Nucbox など遠隔の Linux マシンから IME を制御したい場合は OSC エスケープシーケンス経由でローカル WezTerm に通知する構成になる（`im-select.exe` 等は Linux マシンには無い）。
 
