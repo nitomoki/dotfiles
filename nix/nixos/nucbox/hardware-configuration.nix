@@ -16,12 +16,11 @@
   ];
   boot.kernelModules = [ "kvm-amd" ];
 
-  # root は Ubuntu の ext4 を縮めて空けた場所に、ラベル nixos で作る（doc/nixos-nucbox.md）。
+  # root はラベルで探す。パーティションの番号や UUID が変わっても、ラベルが nixos なら起動する。
   fileSystems."/" = {
     device = "/dev/disk/by-label/nixos";
     fsType = "ext4";
   };
-  # ESP（1GiB）は Ubuntu と共用する。Ubuntu の GRUB と shim も同じ場所にある。
   fileSystems."/boot" = {
     device = "/dev/disk/by-uuid/7E4D-1222";
     fsType = "vfat";
