@@ -117,6 +117,11 @@
         // nixpkgs.lib.optionalAttrs (system == "aarch64-darwin") {
           darwin-mac = darwinConfigurations.mac.system;
         }
+        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          sudo-approve = import ./nix/nixos/nucbox/sudo-approve/vm-test.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+          };
+        }
       );
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
