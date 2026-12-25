@@ -220,7 +220,9 @@
         name = "iphone";
         tailscale = "iphone182";
         push = true;
-        publicKeys = [ ];
+        publicKeys = [
+          "BDLB9MNunNYJk3eA39rJspgn9Ceb8mOI6ZUpH0kQ9CcxKwCnKj1SgPNq/IycyRWbbDKobjWAlv9xaY7ZanSBN0Q="
+        ];
       }
     ];
     apns.topic = "com.nitomoki.SudoApprove";
