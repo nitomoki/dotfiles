@@ -6,7 +6,10 @@
   ...
 }:
 {
-  imports = [ ./hardware-configuration.nix ];
+  imports = [
+    ./hardware-configuration.nix
+    ./sudo-approve
+  ];
 
   virtualisation.vmVariant.imports = [ ./vm.nix ];
 
@@ -197,6 +200,30 @@
         to = 61000;
       }
     ];
+  };
+
+  # --- sudo の生体認証 ---
+  # 操作中のデバイスで承認する。承認できないときはパスワードになる（doc/nucbox-sudo-approve.md）。
+  # publicKeys は公開鍵なので、公開リポジトリに置いてよい。
+  services.sudo-approve = {
+    enable = true;
+    user = "tomoki";
+    devices = [
+      {
+        name = "mac";
+        tailscale = "macbook-air";
+        publicKeys = [
+          "BHbx/CrHaM+6LJePBImIh+qGsu1H4jTsV9IdMUkA5b1CZVV+G+5EjCMPUpYsYuf1nGTwkw66XgARyqsswzysgMs="
+        ];
+      }
+      {
+        name = "iphone";
+        tailscale = "iphone182";
+        push = true;
+        publicKeys = [ ];
+      }
+    ];
+    apns.topic = "com.nitomoki.SudoApprove";
   };
 
   # --- Nix の外で作られたプログラム ---
