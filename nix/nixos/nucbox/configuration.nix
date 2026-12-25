@@ -220,10 +220,17 @@
         name = "iphone";
         tailscale = "iphone182";
         push = true;
-        publicKeys = [ ];
+        publicKeys = [
+          "BDLB9MNunNYJk3eA39rJspgn9Ceb8mOI6ZUpH0kQ9CcxKwCnKj1SgPNq/IycyRWbbDKobjWAlv9xaY7ZanSBN0Q="
+        ];
       }
     ];
-    apns.topic = "com.nitomoki.SudoApprove";
+    # どちらも識別子で、秘密ではない。秘密鍵は NucBox の /etc/credstore に手で置く。
+    apns = {
+      keyId = "7C7BVSG5V6";
+      teamId = "6J4T9BSL45";
+      topic = "com.nitomoki.SudoApprove";
+    };
   };
 
   # --- Nix の外で作られたプログラム ---
