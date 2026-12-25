@@ -124,7 +124,7 @@ in
       ripgrep
       sheldon
       silver-searcher-ng # ag。silver-searcher は nixpkgs から削除済み
-      tmux
+      (if isLinux then callPackage ./pkgs/tmux.nix { } else tmux)
       tree-sitter
       unzip
       uv
