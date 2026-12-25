@@ -11,7 +11,7 @@ sudo → pam_exec → sudo-approve helper（root）
                     ▼ Unix ソケット（root だけが触れる）
                   sudo-approve serve（一般権限、tailnet の 7373 番）
                     ├─ Mac:    常駐コマンドが待ち受けている → Touch ID で署名
-                    └─ iPhone: APNs で通知 → タップ → Face ID で署名
+                    └─ iPhone: APNs で通知 → アプリで「承認」→ Face ID で署名
                     ▼
                   helper が署名を検証 → 通れば sudo が通る
 ```
@@ -50,8 +50,8 @@ sudo → pam_exec → sudo-approve helper（root）
 4. iPhone でアプリを一度開く。通知の宛先が NucBox に登録される。
 
 送る通知は Apple のサーバーを通るので、コマンドは載せていない。iPhone のアプリの拡張が tailnet 経由で
-取得し、表示する直前に書き足す。通知でコマンドの全文を読めるときは、タップするとすぐ Face ID になる。
-長いコマンドと端末を持たない sudo では、アプリの画面で「承認」を押す。
+取得し、表示する直前に書き足す。タップするとアプリが開き、「承認」を押すと Face ID になる。
+答え終わると元のターミナル（Moshi）に戻る。
 
 ロック中の画面にコマンドを出したくないときは、iPhone の「設定」→「通知」→「sudo承認」の
 プレビューを「ロックされていないときのみ」にする。
