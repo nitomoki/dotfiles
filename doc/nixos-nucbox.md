@@ -5,8 +5,10 @@ NixOS の中で動く（`nix/home.nix` をそのまま使う）。
 
 ## 方針
 
-- Ubuntu の ext4 を縮めて空けた場所に NixOS を入れ、しばらくは両方を残す。起動メニュー
-  （systemd-boot）に Ubuntu の項目を置いてあるので、困ったら戻れる。
+- Ubuntu の ext4 を縮めて空けた場所に NixOS を入れ、しばらくは両方を残す。困らなければ
+  Ubuntu を消して 1 つにまとめる（6 章）。NucBox はまとめ終えていて、起動メニューの Ubuntu の
+  項目も設定から外した。もう一度両方を残すなら、`boot.loader.systemd-boot.extraEntries` で
+  `EFI/ubuntu/shimx64.efi` を起動する項目を足す。
 - 動いている Ubuntu の上にそのまま NixOS を入れる方法（NIXOS_LUSTRATE）は、26.11 の
   マニュアルと起動処理から無くなっている。どのみち USB から起動して作業するので、
   Ubuntu を消さずに残す。
@@ -293,12 +295,44 @@ nmcli device wifi connect <SSID> password <PSK>
 
 設定を変えたら `make switch`（中で `nixos-rebuild switch --sudo` を呼ぶ）。
 
-## 6. Ubuntu を消す（しばらく使ってから）
+## 6. Ubuntu を消して NixOS を広げる（しばらく使ってから）
+
+`nvme0n1p2`（Ubuntu）は NixOS の root（`nvme0n1p3`）の手前にあるので、消すだけでは root を
+広げられない。GParted で root を動かすと、途中で電源が切れたときに壊れる。代わりに、NixOS を
+`nvme0n1p2` へ写し、そちらで起動できてから元を消す。USB からの起動は要らない。
 
 消す前に、Ubuntu のパーティションにしか無いもの（写さなかったもの）で要るものが無いかを
 確かめる。
 
-- `configuration.nix` の `boot.loader.systemd-boot.extraEntries."ubuntu.conf"` を消す。
-- ESP の `EFI/ubuntu` を消し、NVRAM の Ubuntu の項目を `efibootmgr` で消す。
-- `nvme0n1p2` は NixOS の root の手前にあるので、root を広げるには GParted で動かす必要が
-  ある。動かさずに別のマウント先（データ置き場など）として使ってもよい。
+1. `extraEntries` の Ubuntu の項目を消して反映する。ESP の `EFI/ubuntu` と、NVRAM の Ubuntu の
+   項目（`efibootmgr -b <番号> -B`）も消す。
+2. `nvme0n1p2` を ext4 で作り直す。ラベルは `nixos-new` にする。`nixos` が 2 つあると、どちらが
+   root になるか決まらない。
+3. root を写す。GNOME とユーザーのセッション（`user-1000.slice`）を止めてからもう一度写し、
+   `-n --checksum --itemize-changes` を足して中身を照合する。ssh で入っているとそれも切れるので、
+   `systemd-run` で切り離して動かす。
+
+   ```bash
+   rsync -aHAXx --numeric-ids --delete --exclude=/var/lib/swapfile --exclude='/tmp/*' \
+     --exclude='/var/tmp/*' --exclude=/lost+found --exclude=/mnt/nixos-new / /mnt/nixos-new/
+   ```
+
+   - 照合の間は ssh でも入らない。ユーザーのサービスが動いて差が出る。
+   - `/var/log` と `/var/lib` の一部、更新時刻だけの差は、動いている限り残る。
+4. ラベルを付け替えて再起動する。root はラベルで探すので、設定は変えなくてよい。
+
+   ```bash
+   sudo e2label /dev/nvme0n1p3 nixos-old
+   sudo e2label /dev/nvme0n1p2 nixos
+   ```
+
+5. `findmnt /` が `nvme0n1p2` になったのを確かめてから、元を消して広げる。root を使ったまま
+   できる。sfdisk は再読み込みに失敗したと言うが、`partx` で反映される。
+
+   ```bash
+   sudo sfdisk --no-reread --force --delete /dev/nvme0n1 3
+   echo ', +' | sudo sfdisk --no-reread --force -N 2 /dev/nvme0n1
+   sudo partx -d --nr 3 /dev/nvme0n1
+   sudo partx -u --nr 2 /dev/nvme0n1
+   sudo resize2fs /dev/nvme0n1p2
+   ```
