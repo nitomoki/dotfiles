@@ -368,3 +368,23 @@ func TestAPNsの認証トークンは公開鍵で検証でき使い回される(
 		t.Fatal(a)
 	}
 }
+
+func Test通知はコマンドを含まず端末側で書き足せる形で送る(t *testing.T) {
+	key, _ := newKey(t)
+	var got struct {
+		APS map[string]any `json:"aps"`
+	}
+	var raw bytes.Buffer
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { raw.ReadFrom(r.Body) }))
+	defer srv.Close()
+	p := &pusher{key: key, client: srv.Client(), hosts: map[bool]string{true: srv.URL}}
+	if err := p.send(pushTokenRequest{Token: "ab", Sandbox: true}, "secret-id", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.APS["mutable-content"] != 1.0 || strings.Contains(raw.String(), "secret-id") {
+		t.Fatal(raw.String())
+	}
+}

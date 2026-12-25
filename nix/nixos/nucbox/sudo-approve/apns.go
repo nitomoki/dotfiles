@@ -89,13 +89,16 @@ func (p *pusher) token(now time.Time) (string, error) {
 	return p.jwt, nil
 }
 
-// send の本文は Apple のサーバーを通るので、コマンドは載せない。アプリが tailnet 経由で取得する。
+// send の本文は Apple のサーバーを通るので、コマンドは載せない。アプリの拡張が
+// tailnet 経由で取得して書き足す。取得できなければ、下の文面のまま表示される。
 func (p *pusher) send(tok pushTokenRequest, id string, expires time.Time) error {
 	jwt, err := p.token(time.Now())
 	if err != nil {
 		return err
 	}
 	body, _ := json.Marshal(map[string]any{"aps": map[string]any{
+		// アプリの拡張が表示前にコマンドを書き足せるようにする。
+		"mutable-content":    1,
 		"alert":              map[string]string{"title": "sudo の承認要求", "body": "タップして内容を確認"},
 		"sound":              "default",
 		"interruption-level": "time-sensitive",
