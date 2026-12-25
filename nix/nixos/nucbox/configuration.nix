@@ -34,14 +34,8 @@
   # --- 起動 ---
   boot.loader.systemd-boot = {
     enable = true;
-    # カーネルと initrd は ESP に世代ごとに置かれる。ESP は 1GiB で Ubuntu と共用なので、
-    # 世代を増やしすぎると溢れる。
+    # カーネルと initrd は ESP（1GiB）に世代ごとに置かれるので、世代を増やしすぎると溢れる。
     configurationLimit = 10;
-    # Ubuntu を残している間の戻り先。ESP の Ubuntu の shim から GRUB を起動する。
-    extraEntries."ubuntu.conf" = ''
-      title Ubuntu
-      efi /EFI/ubuntu/shimx64.efi
-    '';
   };
   boot.loader.efi.canTouchEfiVariables = true;
 
