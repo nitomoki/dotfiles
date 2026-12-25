@@ -116,8 +116,8 @@ sudo nixos-enter --root /mnt -c 'passwd tomoki'
 - root にはパスワードを付けない。管理者の操作は tomoki の sudo（wheel）で行う。
 
 `sudo umount -R /mnt` で取り外してから再起動し、USB を抜いて NixOS に入る。この時点では
-RDP が使えないので、画面とキーボードをつなぐか、
-同じ LAN から ssh（パスワード）で入る。
+RDP が使えず、ssh もパスワードでは入れない（鍵だけを受け付け、`authorized_keys` はホームと
+一緒に写す）ので、ホームを写すまでは画面とキーボードをつないで作業する。
 
 ### Ubuntu が先に起動するとき
 

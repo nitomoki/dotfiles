@@ -135,6 +135,11 @@
     AllowSuspendThenHibernate = "no";
   };
 
+  # home-manager の反映は、起動時にログインより前の一時的な D-Bus の中で走る。そこで gvfsd が
+  # 起動すると gvfsd-fuse が落ち、~/.gvfs に壊れたマウントが残って df や rsync がエラーになる。
+  # デスクトップのセッションの gvfs には影響しない。
+  systemd.services.home-manager-tomoki.environment.GVFS_DISABLE_FUSE = "1";
+
   # --- メモリとログ ---
   # ユーザー側のプロセスが暴走して RAM と swap を使い切ると、tailscaled などが動けなく
   # なり外から入れなくなる。user-1000.slice を絞ってシステム側を守る。MemorySwapMax が
@@ -164,6 +169,7 @@
   services.openssh = {
     enable = true;
     settings = {
+      PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       X11Forwarding = true;
       ClientAliveInterval = 60;
